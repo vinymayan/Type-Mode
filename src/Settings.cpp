@@ -1,14 +1,14 @@
-#include "Settings.h"
+ï»¿#include "Settings.h"
 
 #include "SKSEMCP/SKSEMenuFramework.hpp"
 
 namespace Menu {
 
-    // Caminho para o nosso arquivo de configurações
+    // Caminho para o nosso arquivo de configuraÃ§Ãµes
     const char* SETTINGS_PATH = "Data/SKSE/Plugins/TypeMode_Settings.json";
     static char tempMenuName[128] = "";
     static std::string menuToEditKeyStr = "";
-    // Função auxiliar para criar um seletor de teclas (ComboBox)
+    // FunÃ§Ã£o auxiliar para criar um seletor de teclas (ComboBox)
     // Baseado no seu exemplo Events.cpp
     void RenderKeybind(const char* label, uint32_t* key_k, uint32_t* key_m, uint32_t* key_g, bool mouse_only = false) {
         bool settings_changed = false;
@@ -17,7 +17,7 @@ namespace Menu {
         ImGui::Text("%s (PC)", label);
         ImGui::SameLine();
 
-        // 1. Descobre qual tecla (teclado ou mouse) está atualmente selecionada.
+        // 1. Descobre qual tecla (teclado ou mouse) estÃ¡ atualmente selecionada.
         uint32_t current_pc_key = (*key_k != 0) ? *key_k : *key_m;
 
         // 2. Busca o nome da tecla atual para exibir no dropdown fechado.
@@ -34,12 +34,12 @@ namespace Menu {
                 if (mouse_only && key_code < 256) continue;
                 const bool is_selected = (current_pc_key == key_code);
                 if (ImGui::Selectable(key_name, is_selected)) {
-                    // 4. LÓGICA DE EXCLUSÃO MÚTUA
+                    // 4. LÃ“GICA DE EXCLUSÃƒO MÃšTUA
                     // Se a tecla selecionada for do teclado (< 256)...
                     if (key_code < 256) {
                         *key_k = key_code;  // Define a tecla do teclado.
                         *key_m = 0;         // Limpa a tecla do mouse.
-                    } else {                // Senão, é uma tecla do mouse.
+                    } else {                // SenÃ£o, Ã© uma tecla do mouse.
                         *key_m = key_code;  // Define a tecla do mouse.
                         *key_k = 0;         // Limpa a tecla do teclado.
                     }
@@ -53,7 +53,7 @@ namespace Menu {
         }
 
         // --- CONTROLE ---
-        const char* current_key_name_g = "[Nenhuma]";  // Valor padrão
+        const char* current_key_name_g = "[Nenhuma]";  // Valor padrÃ£o
         auto it_g = g_gamepad_dx_to_name_map.find(*key_g);
         if (it_g != g_gamepad_dx_to_name_map.end()) {
             current_key_name_g = it_g->second;
@@ -80,7 +80,7 @@ namespace Menu {
         }
     }
 
-    // Função principal que desenha o conteúdo do menu (sem alterações necessárias aqui)
+    // FunÃ§Ã£o principal que desenha o conteÃºdo do menu (sem alteraÃ§Ãµes necessÃ¡rias aqui)
     void __stdcall Render() {
         bool settings_changed = false;
         bool should_open_popup = false;
@@ -90,6 +90,8 @@ namespace Menu {
         ImGui::Spacing();
 
         if (ImGui::Checkbox("Enable Typing mode", &Settings::TypeMode)) settings_changed = true;
+        if (ImGui::Checkbox("Auto Type Mode on MessageBox", &Settings::AutoTypeOnMessageBox)) settings_changed = true;
+        if (ImGui::Checkbox("Auto Type Mode on Text Fields", &Settings::AutoTypeOnTextField)) settings_changed = true;
         RenderKeybind("Typing mode Key", &Settings::TypeMode_k, &Settings::TypeMode_m, &Settings::TypeMode_g);
 
         ImGui::Spacing();
@@ -116,7 +118,7 @@ namespace Menu {
 
         ImGui::Spacing();
 
-        // TABELA DE EXCEÇÕES
+        // TABELA DE EXCEÃ‡Ã•ES
         if (ImGui::BeginTable("ExceptionsTable", 3,
                               ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable)) {
             ImGui::TableSetupColumn("Menu Name", ImGuiTableColumnFlags_WidthFixed, 150.0f);
@@ -127,7 +129,7 @@ namespace Menu {
             // Itera sobre o mapa para preencher a tabela.
             // Usamos iteradores para poder deletar itens seguramente.
             for (auto it = Settings::MenuExceptions.begin(); it != Settings::MenuExceptions.end();) {
-                ImGui::PushID(it->first.c_str());  // Garante IDs únicos por linha
+                ImGui::PushID(it->first.c_str());  // Garante IDs Ãºnicos por linha
 
                 ImGui::TableNextRow();
 
@@ -138,21 +140,21 @@ namespace Menu {
                 // Coluna 2: Teclas Desbloqueadas
                 ImGui::TableSetColumnIndex(1);
 
-                // Botão de Adicionar Tecla (+)
+                // BotÃ£o de Adicionar Tecla (+)
                 if (ImGui::Button("+")) {
                     menuToEditKeyStr = it->first;
                     should_open_popup = true;
                 }
                 ImGui::SameLine();
 
-                // Lista as teclas atuais como pequenos botões ou texto
+                // Lista as teclas atuais como pequenos botÃµes ou texto
                 for (auto keyIt = it->second.begin(); keyIt != it->second.end();) {
                     const char* kName = "Unknown";
                     auto mapIt = g_dx_to_name_map.find(*keyIt);
                     if (mapIt != g_dx_to_name_map.end()) kName = mapIt->second;
 
                     // Exibe a tecla. Se clicar nela, remove? Ou adiciona um 'x' pequeno.
-                    // Vamos fazer um botão pequeno com o nome. Clicar remove.
+                    // Vamos fazer um botÃ£o pequeno com o nome. Clicar remove.
                     char btnLabel[64];
                     sprintf_s(btnLabel, "%s [x]", kName);
                     if (ImGui::SmallButton(btnLabel)) {
@@ -204,7 +206,7 @@ namespace Menu {
     }
 
 
-    // Salva as configurações em JSON
+    // Salva as configuraÃ§Ãµes em JSON
     void SaveSettings() {
         rapidjson::Document doc;
         doc.SetObject();
@@ -212,6 +214,8 @@ namespace Menu {
 
         doc.AddMember("TypeMode", Settings::TypeMode, allocator);
         doc.AddMember("ShowLogs", Settings::ShowLogs, allocator);
+        doc.AddMember("AutoTypeOnMessageBox", Settings::AutoTypeOnMessageBox, allocator);
+        doc.AddMember("AutoTypeOnTextField", Settings::AutoTypeOnTextField, allocator);
         doc.AddMember("TypeMode_k", Settings::TypeMode_k, allocator);
         doc.AddMember("TypeMode_m", Settings::TypeMode_m, allocator);
         doc.AddMember("TypeMode_g", Settings::TypeMode_g, allocator);
@@ -246,7 +250,7 @@ namespace Menu {
 
     }
 
-    // Carrega as configurações do JSON
+    // Carrega as configuraÃ§Ãµes do JSON
     void LoadSettings() {
         FILE* fp = nullptr;
         fopen_s(&fp, SETTINGS_PATH, "rb");
@@ -260,11 +264,13 @@ namespace Menu {
             if (doc.IsObject()) {
                 if (doc.HasMember("TypeMode")) Settings::TypeMode = doc["TypeMode"].GetBool();
                 if (doc.HasMember("ShowLogs")) Settings::ShowLogs = doc["ShowLogs"].GetBool();
+                if (doc.HasMember("AutoTypeOnMessageBox")) Settings::AutoTypeOnMessageBox = doc["AutoTypeOnMessageBox"].GetBool();
+                if (doc.HasMember("AutoTypeOnTextField")) Settings::AutoTypeOnTextField = doc["AutoTypeOnTextField"].GetBool();
                 if (doc.HasMember("TypeMode_k")) Settings::TypeMode_k = doc["TypeMode_k"].GetInt();
                 if (doc.HasMember("TypeMode_m")) Settings::TypeMode_m = doc["TypeMode_m"].GetInt();
                 if (doc.HasMember("TypeMode_g")) Settings::TypeMode_g = doc["TypeMode_g"].GetInt();
 
-                // Carrega Tabela de Exceções
+                // Carrega Tabela de ExceÃ§Ãµes
                 Settings::MenuExceptions.clear();
                 if (doc.HasMember("MenuExceptions") && doc["MenuExceptions"].IsArray()) {
                     for (const auto& entry : doc["MenuExceptions"].GetArray()) {

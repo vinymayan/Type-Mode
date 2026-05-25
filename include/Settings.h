@@ -1,4 +1,4 @@
-#include <Windows.h>
+ï»¿#include <Windows.h>
 #include <map>
 #include <string>
 #include "SKSEMCP/SKSEMenuFramework.hpp"
@@ -11,21 +11,22 @@ namespace Settings {
     // Checkboxes (baseado no seu MCM)
     inline bool TypeMode = true;
     inline bool ShowLogs = true;
-
+    inline bool AutoTypeOnMessageBox = false;
+    inline bool AutoTypeOnTextField = false;
     // Keybinds (separados para teclado e controle)
-    // Os valores padrão podem ser ajustados conforme necessário. Usei códigos de tecla comuns.
+    // Os valores padrÃ£o podem ser ajustados conforme necessÃ¡rio. Usei cÃ³digos de tecla comuns.
     inline uint32_t TypeMode_k = 62;  // Teclado (E)
     inline uint32_t TypeMode_m = 0;
     inline uint32_t TypeMode_g = 0;  // Controle (LB / L1)
     inline std::map<std::string, std::set<uint32_t>> MenuExceptions;
 }
 
-// Namespace para organizar as funções do nosso menu
+// Namespace para organizar as funÃ§Ãµes do nosso menu
 namespace Menu {
     // Registra o menu no SKSE Menu Framework
     void Register();
 
-    // Funções para salvar e carregar as configurações de um arquivo JSON
+    // FunÃ§Ãµes para salvar e carregar as configuraÃ§Ãµes de um arquivo JSON
     void LoadSettings();
     void SaveSettings();
 }
@@ -108,7 +109,7 @@ const std::map<int, const char*> g_dx_to_name_map = {
     {54, "Right Shift"},
     {56, "Left Alt"},
     {57, "Spacebar"},
-    {58, "Caps Lock"},  // <-- NOVA (A que você pediu)
+    {58, "Caps Lock"},  // <-- NOVA (A que vocÃª pediu)
     {59, "F1"},
     {60, "F2"},
     {61, "F3"},
@@ -149,7 +150,7 @@ const std::map<int, const char*> g_dx_to_name_map = {
     {261, "Mouse 6"},
     {262, "Mouse 7"},
     {263, "Mouse 8"},
-    // Teclado Numérico (Keypad)
+    // Teclado NumÃ©rico (Keypad)
     {55, "Keypad *"},
     {181, "Keypad /"},
     {74, "Keypad -"},

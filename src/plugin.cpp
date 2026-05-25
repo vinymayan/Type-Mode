@@ -1,28 +1,54 @@
-#include "logger.h"
+Ôªø#include "logger.h"
 #include "Settings.h"
-#include <set>      // Adicionado para std::set
-#include <string>   // Adicionado para std::string
+#include <set>      
+#include <string>  
+#include <algorithm>
+#include <cctype>
 
-// --- Nossas Vari·veis Globais ---
-static uintptr_t g_VanillaFuncPtr = 0;  // O endereÁo que vamos pegar do Plugin 1
+// --- Nossas Vari√°veis Globais ---
+static uintptr_t g_VanillaFuncPtr = 0;  // O endere√ßo que vamos pegar do Plugin 1
 static uintptr_t g_NextHookPtr = 0;
 static bool g_IsMenuOpen = false;       // Sua flag "testar"
 
-// O tipo da funÁ„o que estamos hookando
+// O tipo da fun√ß√£o que estamos hookando
 using PollInputDevices_t = void(RE::BSTEventSource<RE::InputEvent*>*, RE::InputEvent**);
-static bool g_IsBlockerToggledOn = false;  // Define se o bloqueio est· ATIVADO ou DESATIVADO.
+static bool g_IsBlockerToggledOn = false;  // Define se o bloqueio est√° ATIVADO ou DESATIVADO.
 static std::set<std::string> g_OpenMenus;
 static std::recursive_mutex g_MenuLock;
     
+// Fun√ß√£o auxiliar para checar se algum campo de texto do Scaleform est√° em foco
+bool IsTextFieldFocused() {
+    auto* ui = RE::UI::GetSingleton();
+    if (!ui) return false;
+
+    for (const auto& menuPtr : ui->menuStack) {
+        if (auto menu = menuPtr.get(); menu && menu->uiMovie) {
+            RE::GFxValue result;
+            // Pede ao filme (UI) qual elemento est√° focado no momento
+            if (menu->uiMovie->Invoke("Selection.getFocus", &result, nullptr, 0) && result.IsString()) {
+                std::string path = result.GetString();
+
+                // Converte o caminho retornado para letras min√∫sculas para facilitar a busca
+                std::transform(path.begin(), path.end(), path.begin(), [](unsigned char c) { return std::tolower(c); });
+
+                // Se o caminho do elemento focado contiver "textfield" ou "textinput", estamos digitando.
+                if (path.find("textfield") != std::string::npos || path.find("textinput") != std::string::npos) {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
 
 class MenuOpenCloseListener : public RE::BSTEventSink<RE::MenuOpenCloseEvent> {
 public:
     // Lista de menus vanilla que queremos rastrear
-    // Esta È a mesma lista da sua funÁ„o IsVanillaMenuOpen
+    // Esta √© a mesma lista da sua fun√ß√£o IsVanillaMenuOpen
     const std::set<std::string> vanillaMenusList = {
        };
 
-    // Rastreia quantos menus vanilla est„o abertos
+    // Rastreia quantos menus vanilla est√£o abertos
     // Usamos static inline para que seja partilhado e inicializado
     static inline std::atomic<int> vanillaMenuCount = 0;
 
@@ -35,6 +61,12 @@ public:
                                           RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override {
         if (a_event && a_event->menuName.c_str()) {
             std::string menuName = a_event->menuName.c_str();
+            if (menuName == "MessageBoxMenu" && Settings::AutoTypeOnMessageBox) {
+                g_IsBlockerToggledOn = a_event->opening;
+                if (Settings::ShowLogs) {
+                    logger::info("Auto-toggling TypeMode due to MessageBox: {}", g_IsBlockerToggledOn ? "ON" : "OFF");
+                }
+            }
             bool isTracked = (Settings::MenuExceptions.count(menuName) > 0);
             if (Settings::ShowLogs) {
                 logger::info("Event of Menu: {} is {}", menuName, a_event->opening ? "Opened" : "Closed");
@@ -82,7 +114,7 @@ public:
             auto keyCode = buttonEvent->GetIDCode();
 
             if (device == RE::INPUT_DEVICE::kMouse) {
-                keyCode += 256;  // Ajusta o cÛdigo do mouse para corresponder ‡s configuraÁıes
+                keyCode += 256;  // Ajusta o c√≥digo do mouse para corresponder √†s configura√ß√µes
             }
 
             bool isBlockBtnPressed = (device == RE::INPUT_DEVICE::kKeyboard && keyCode == Settings::TypeMode_k) ||
@@ -92,25 +124,29 @@ public:
                 if (isBlockBtnPressed) {
                     g_IsBlockerToggledOn = !g_IsBlockerToggledOn;
                     if (g_IsBlockerToggledOn) {
-                        RE::DebugNotification("Typing mode ON");
+                        RE::SendHUDMessage::ShowHUDMessage("Typing mode ON");
                     } else {
-                        RE::DebugNotification("Typing mode OFF");
+                        RE::SendHUDMessage::ShowHUDMessage("Typing mode OFF");
                     }
                 }
             }
+            if (g_IsBlockerToggledOn) {
+                return RE::BSEventNotifyControl::kStop;
+            }
         }
-        return RE::BSEventNotifyControl::kContinue;
+        
     }
 
 };
 
 // --- O Hook Principal (O Porteiro) ---
-static void hk_BlockerHook(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE::InputEvent** a_events) {
-    // Ponteiros de funÁ„o para os prÛximos hooks
+void hk_BlockerHook(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE::InputEvent** a_events) {
     auto VanillaFunc = (PollInputDevices_t*)g_VanillaFuncPtr;
     auto NextHookFunc = (PollInputDevices_t*)g_NextHookPtr;
     bool anyMenuOpen = false;
     bool shouldAllowPassThrough = false;
+
+    // Se o Type Mode foi ligado manualmente ou por um MessageBox (g_IsBlockerToggledOn)
     if (g_IsBlockerToggledOn) {
         return VanillaFunc(a_dispatcher, a_events);
     }
@@ -119,9 +155,11 @@ static void hk_BlockerHook(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE
         std::lock_guard<std::recursive_mutex> lock(g_MenuLock);
         anyMenuOpen = !g_OpenMenus.empty();
 
-        // Se temos menus abertos, vamos verificar se a tecla pressionada È uma exceÁ„o
         if (anyMenuOpen) {
-            // Itera pelos eventos de input atuais
+            // Se a op√ß√£o estiver ativa, verifica se o usu√°rio est√° clicado em um campo de texto
+            if (Settings::AutoTypeOnTextField && IsTextFieldFocused()) {
+                return VanillaFunc(a_dispatcher, a_events);
+            }
             for (auto event = *a_events; event; event = event->next) {
                 if (event->eventType == RE::INPUT_EVENT_TYPE::kButton) {
                     auto btn = event->AsButtonEvent();
@@ -129,11 +167,9 @@ static void hk_BlockerHook(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE
                         uint32_t key = btn->GetIDCode();
                         if (btn->GetDevice() == RE::INPUT_DEVICE::kMouse) key += 256;
 
-                        // Verifica para CADA menu aberto se essa tecla est· na whitelist
                         for (const auto& openMenuName : g_OpenMenus) {
                             auto it = Settings::MenuExceptions.find(openMenuName);
                             if (it != Settings::MenuExceptions.end()) {
-                                // Se a tecla atual est· no set de teclas permitidas deste menu
                                 if (it->second.count(key) > 0) {
                                     shouldAllowPassThrough = true;
                                     break;
@@ -146,18 +182,18 @@ static void hk_BlockerHook(RE::BSTEventSource<RE::InputEvent*>* a_dispatcher, RE
             }
         }
     }
-    
 
+    // 1. Se a tecla est√° na whitelist, deixa passar pro jogo (Modex funciona)
     if (shouldAllowPassThrough) {
         return NextHookFunc(a_dispatcher, a_events);
     }
 
-    // 2. Se algum menu vanilla/rastreado estiver aberto e N√O for uma exceÁ„o, chamamos VanillaFunc (Bloqueia Modex).
+    // 2. Se algum menu vanilla/rastreado estiver aberto, chamamos VanillaFunc (Bloqueia Modex).
     if (anyMenuOpen) {
         return VanillaFunc(a_dispatcher, a_events);
     }
 
-    // 3. Se nenhum menu estiver aberto, comportamento padr„o (Modex funciona).
+    // 3. Se nenhum menu estiver aberto, comportamento padr√£o.
     return NextHookFunc(a_dispatcher, a_events);
 }
 
@@ -167,18 +203,18 @@ void GetVanillaPointerFromStealer() {
 
     HMODULE hStealerMod = GetModuleHandle(L"aaaa_TypeMode.dll");
     if (!hStealerMod) {
-        // Falha crÌtica, o "Ladr„o" n„o carregou
+        // Falha cr√≠tica, o "Ladr√£o" n√£o carregou
         return;
     }
 
-    // 2. Defina o tipo da funÁ„o que estamos importando ("GetVanillaFunctionPointer")
+    // 2. Defina o tipo da fun√ß√£o que estamos importando ("GetVanillaFunctionPointer")
     using _GetVanillaFunctionPointer = uintptr_t (*)();
 
-    // 3. Obtenha o endereÁo da funÁ„o exportada
+    // 3. Obtenha o endere√ßo da fun√ß√£o exportada
     auto GetPointerFunc = (_GetVanillaFunctionPointer)GetProcAddress(hStealerMod, "GetVanillaFunctionPointer");
 
     if (GetPointerFunc) {
-        // 4. Chame a funÁ„o e salve o ponteiro!
+        // 4. Chame a fun√ß√£o e salve o ponteiro!
         g_VanillaFuncPtr = GetPointerFunc();
     }
 }
@@ -193,7 +229,7 @@ void InstallHook() {
     // Pegue o ponteiro vanilla ANTES de instalar o hook
     GetVanillaPointerFromStealer();
     if (g_VanillaFuncPtr == 0) {
-        logger::error("Falha ao pegar VanillaFuncPtr. O Bloqueador est· desativado.");
+        logger::error("Falha ao pegar VanillaFuncPtr. O Bloqueador est√° desativado.");
         return;
     }
 
