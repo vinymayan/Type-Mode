@@ -129,12 +129,9 @@ public:
                         RE::SendHUDMessage::ShowHUDMessage("Typing mode OFF");
                     }
                 }
-            }
-            if (g_IsBlockerToggledOn) {
-                return RE::BSEventNotifyControl::kStop;
-            }
+            }  
         }
-        
+        return RE::BSEventNotifyControl::kContinue;
     }
 
 };
